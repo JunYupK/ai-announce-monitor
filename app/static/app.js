@@ -94,8 +94,8 @@
     a.appendChild(el("h2", null, hasKo ? post.title_ko : post.title));
     if (hasKo && post.title_ko !== post.title) a.appendChild(el("p", "orig", post.title));
 
-    if (post.summary_status === "failed") {
-      // 요약 실패: 생략
+    if (post.summary_status === "failed" || post.summary_status === "skipped") {
+      // 요약 실패·생략: 블록 없음
     } else if (Array.isArray(post.summary) && post.summary.length) {
       var ul = el("ul", "summary");
       post.summary.forEach(function (line) { ul.appendChild(el("li", null, line)); });

@@ -153,6 +153,18 @@ def test_card_content_and_escaping(server, page):
     assert page.locator("text=Claude에서 바로 열기").count() == 0
 
 
+def test_skipped_post_has_no_pending_summary(server, page):
+    ctx = server["ctx"]
+    pid = _add(ctx, 777, title="Skipped post", minutes=0)
+    ctx.conn.execute("UPDATE posts SET summary_status='skipped' WHERE id=?", (pid,))
+    ctx.conn.commit()
+    _open(page, server)
+    card = page.locator(f"#p-{pid}")
+    assert "Skipped post" in card.inner_text()
+    assert "요약 중…" not in card.inner_text()
+    assert card.locator(".pending").count() == 0
+
+
 def test_ask_falls_back_to_textarea_when_clipboard_fails(server, page):
     _open(page, server)
     page.evaluate("navigator.clipboard.writeText = () => Promise.reject(new Error('denied')); 0")

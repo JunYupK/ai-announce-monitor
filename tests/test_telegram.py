@@ -40,6 +40,29 @@ def test_format_post_message_without_summary(post_no_summary):
     assert lines[1] == "(요약 준비 중)"
 
 
+@pytest.mark.parametrize("status", ["skipped", "failed"])
+def test_format_post_message_without_summary_omits_pending_line(post_factory, status):
+    p = post_factory(title_ko=None, summary=None, summary_status=status, precision="date",
+                     title="Plain title")
+    msg = format_post_message(p)
+    assert "요약 준비 중" not in msg
+    assert msg.split("\n") == [
+        "<b>[Anthropic]</b> Plain title",
+        '12/2 · <a href="https://www.anthropic.com/news/x">원문 보기</a>',
+    ]
+
+
+def test_format_post_message_pending_keeps_pending_line(post_factory):
+    p = post_factory(title_ko=None, summary=None, summary_status="pending")
+    assert "(요약 준비 중)" in format_post_message(p).split("\n")
+
+
+def test_huge_title_without_summary_still_truncates(post_factory):
+    p = post_factory(title="t&" * 5000, title_ko=None, summary=None, summary_status="skipped")
+    msg = format_post_message(p)
+    assert len(msg) <= 4096 and "요약 준비 중" not in msg
+
+
 def test_format_escapes_and_truncates(post_factory):
     p = post_factory(title_ko="A & <B>", summary=["x" * 3000, "y" * 3000, "z" * 3000])
     msg = format_post_message(p)

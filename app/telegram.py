@@ -46,7 +46,12 @@ def _shorten(s: str, excess: int) -> str:
 
 def _render(post: Post, title: str, lines: list[str] | None) -> str:
     head = f"<b>[{_esc(post.company)}]</b> {_esc(title)}"
-    body = [f"• {_esc(ln)}" for ln in lines] if lines else ["(요약 준비 중)"]
+    if lines:
+        body = [f"• {_esc(ln)}" for ln in lines]
+    elif post.summary_status in ("skipped", "failed"):
+        body = []  # 요약이 오지 않을 글: "준비 중" 문구 생략
+    else:
+        body = ["(요약 준비 중)"]
     foot = format_kst_short(post.published_at, post.precision)
     if post.url and post.url.startswith("https://"):
         foot += f' · <a href="{html.escape(post.url, quote=True)}">원문 보기</a>'
