@@ -161,7 +161,10 @@ async def handle_update(tg, conn, cfg: AppConfig, update: dict) -> None:
     cb = update.get("callback_query")
     if not cb:
         return
-    await tg.answer_callback(cb["id"])
+    try:
+        await tg.answer_callback(cb["id"])
+    except TelegramError as e:  # 재시작 중 눌린 버튼 등("query is too old")
+        log.warning("answer_callback failed: %s", e)
     chat = (cb.get("message") or {}).get("chat") or {}
     if chat.get("id") != tg.chat_id:
         return

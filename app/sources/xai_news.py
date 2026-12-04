@@ -13,7 +13,7 @@ from selectolax.lexbor import LexborHTMLParser
 
 from app.config import SourceConfig
 from app.models import RawItem
-from app.sources.http import fetch_text
+from app.sources.http import fetch_text, looks_blocked
 
 BASE_URL = "https://x.ai"
 BROWSER_TIMEOUT_SEC = 30
@@ -133,14 +133,6 @@ class SourceBlockedError(RuntimeError):
     """브라우저로도 차단/챌린지 페이지(Cloudflare 등)만 받은 경우."""
 
 
-_BLOCK_MARKERS = ("attention required", "just a moment", "cf-challenge", "cf-browser-verification")
-
-
-def _looks_blocked(html: str) -> bool:
-    low = html.lower()
-    return any(m in low for m in _BLOCK_MARKERS)
-
-
 def _usable(items: list[RawItem]) -> bool:
     return any(i.url for i in items)
 
@@ -157,6 +149,6 @@ async def collect_xai(
         return items
     html = await render_with_browser(source.url, BROWSER_TIMEOUT_SEC)
     items = parse_xai_news(html, source, now)
-    if not items and _looks_blocked(html):
+    if not items and looks_blocked(html):
         raise SourceBlockedError(f"{source.name}: blocked by challenge page")
     return items

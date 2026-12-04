@@ -9,7 +9,8 @@ import httpx
 from app.config import AppConfig, SourceConfig, Settings
 from app.db import (
     bump_summary_attempt, get_meta, get_post, has_any_post, insert_post, mark_notified,
-    posts_needing_notify, posts_needing_summary, set_meta, set_summary, url_key_exists,
+    posts_needing_notify, posts_needing_summary, set_meta, set_summary, skip_summary,
+    url_key_exists,
 )
 from app.events import EventBroker
 from app.guards import decide_notifications, should_backfill_summary
@@ -17,7 +18,7 @@ from app.health import record_result
 from app.models import Post, RawItem
 from app.prompt import render_ask_prompt
 from app.sources import collect
-from app.sources.http import fetch_text
+from app.sources.http import fetch_text, looks_blocked
 from app.summarizer import Summarizer, SummaryError, SummaryPaused, extract_article_text
 from app.telegram import (
     TelegramClient, TelegramError, format_burst_message, format_post_message, post_keyboard,
@@ -167,6 +168,15 @@ async def deliver(ctx: Context, post_id: int) -> None:
             log.exception("telegram send failed for post %s; will retry", post_id)
             return
         mark_notified(ctx.conn, post_id, message_id, ctx.now())
+        if not post.summary:
+            # 발송 중에 요약이 끝났다면 summarize_post는 메시지 ID가 없어 edit하지 못했다
+            fresh = get_post(ctx.conn, post_id)
+            if fresh is not None and fresh.summary_status == "done":
+                try:
+                    await ctx.tg.edit(message_id, format_post_message(fresh),
+                                      post_keyboard(fresh.id, ctx.settings.base_url))
+                except TelegramError:
+                    log.exception("telegram edit failed for post %s", post_id)
     finally:
         ctx.delivering.discard(post_id)
 
@@ -175,11 +185,14 @@ async def _article_text(ctx: Context, post: Post) -> str:
     text = ""
     if post.url and post.url.startswith("https://"):
         try:
-            text = extract_article_text(await fetch_text(ctx.http, post.url),
-                                        ctx.cfg.article_max_chars)
+            html_text = await fetch_text(ctx.http, post.url)
+            text = extract_article_text(html_text, ctx.cfg.article_max_chars)
+            # 챌린지 페이지(200)에서 뽑은 "Just a moment…" 같은 글은 본문이 아니다
+            if looks_blocked(text) or (not text and looks_blocked(html_text)):
+                text = ""
         except Exception as e:
             log.warning("article fetch failed for post %s: %s: %s", post.id, type(e).__name__, e)
-    return text or post.excerpt[:ctx.cfg.article_max_chars] or post.title
+    return text or post.excerpt[:ctx.cfg.article_max_chars]
 
 
 async def summarize_post(ctx: Context, post_id: int) -> bool:
@@ -197,6 +210,11 @@ async def _summarize_post(ctx: Context, post_id: int) -> bool:
     if post is None or post.summary_status != "pending":
         return False
     text = await _article_text(ctx, post)
+    if not text:
+        # 제목만으로 요약하면 사실을 지어낸다. 원제 알림으로 두고 재시도하지 않는다.
+        log.info("no article text for post %s; skipping summary", post_id)
+        skip_summary(ctx.conn, post_id)
+        return False
     try:
         try:
             result = await ctx.summarizer.summarize(post.title, text, ctx.now())

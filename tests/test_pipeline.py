@@ -7,7 +7,7 @@ import pytest
 import app.pipeline as pipeline
 from app.config import Settings
 from app.db import (
-    connect, get_meta, get_post, init_schema, insert_post, list_posts,
+    connect, get_meta, get_post, init_schema, insert_post, list_posts, set_summary,
 )
 from app.events import EventBroker
 from app.models import RawItem
@@ -339,15 +339,69 @@ async def test_summary_gives_up_after_max_attempts(ctx, src_openai, feed, fetche
     assert len(ctx.summarizer.calls) == n
 
 
-async def test_summarize_falls_back_to_excerpt_then_title(ctx, conn, fetched):
+async def test_summarize_uses_excerpt_and_skips_when_no_text(ctx, conn, fetched):
     fetched.html = None
     pid = insert_post(conn, item(1, excerpt="the excerpt"), "k1", NOW, "pending", "skipped")
     assert await summarize_post(ctx, pid) is True
     assert ctx.summarizer.calls[-1] == ("Post 1", "the excerpt")
     fetched.html = "<html><body></body></html>"   # 본문 추출 결과가 빈 경우
     pid2 = insert_post(conn, item(2, excerpt=""), "k2", NOW, "pending", "skipped")
-    assert await summarize_post(ctx, pid2) is True
-    assert ctx.summarizer.calls[-1] == ("Post 2", "Post 2")
+    # 본문도 발췌도 없으면 제목만으로 Claude를 부르지 않는다
+    assert await summarize_post(ctx, pid2) is False
+    assert len(ctx.summarizer.calls) == 1
+    assert get_post(conn, pid2).summary_status == "skipped"
+
+
+async def test_challenge_page_without_excerpt_is_skipped_and_sent_title_only(ctx, conn, fetched):
+    fetched.html = "<html><head><title>Just a moment...</title></head><body><p>Just a moment...</p></body></html>"
+    pid = insert_post(conn, item(1, excerpt=""), "k1", NOW, "pending", "pending")
+    await deliver(ctx, pid)
+    assert ctx.summarizer.calls == []
+    p = get_post(conn, pid)
+    assert p.summary_status == "skipped" and p.notify_state == "sent"
+    assert len(ctx.tg.sent) == 1 and "Post 1" in ctx.tg.sent[0].text
+    await process_pending(ctx)
+    assert ctx.summarizer.calls == [] and len(ctx.tg.sent) == 1
+
+
+async def test_challenge_page_falls_back_to_excerpt(ctx, conn, fetched):
+    fetched.html = "<html><head><title>Just a moment...</title></head><body><p>Just a moment...</p></body></html>"
+    pid = insert_post(conn, item(1, excerpt="real excerpt"), "k1", NOW, "pending", "skipped")
+    assert await summarize_post(ctx, pid) is True
+    assert ctx.summarizer.calls == [("Post 1", "real excerpt")]
+
+
+async def test_summary_completing_during_send_edits_message(ctx, conn, fetched):
+    pid = insert_post(conn, item(1), "k1", NOW, "pending", "pending")
+
+    async def racing_send(text, keyboard=None):
+        ctx.tg.sent.append(Sent(text, keyboard))
+        set_summary(conn, pid, "번역", ["a", "b", "c"])   # 발송 중에 요약이 끝난다
+        return 777
+
+    ctx.summarizer.outcomes = [SummaryError("x"), SummaryError("x")]   # 요약 실패 → 원제로 발송
+    ctx.tg.send = racing_send
+    await deliver(ctx, pid)
+    assert "(요약 준비 중)" in ctx.tg.sent[0].text
+    assert len(ctx.tg.edits) == 1
+    mid, text, kb = ctx.tg.edits[0]
+    assert mid == 777 and "• a" in text and kb is not None
+
+
+async def test_race_edit_failure_is_swallowed(ctx, conn, fetched):
+    pid = insert_post(conn, item(1), "k1", NOW, "pending", "pending")
+
+    async def racing_send(text, keyboard=None):
+        set_summary(conn, pid, "번역", ["a", "b", "c"])
+        return 5
+
+    async def bad_edit(*a, **k):
+        raise TelegramError("nope")
+
+    ctx.summarizer.outcomes = [SummaryError("x"), SummaryError("x")]
+    ctx.tg.send, ctx.tg.edit = racing_send, bad_edit
+    await deliver(ctx, pid)
+    assert get_post(conn, pid).notify_state == "sent"
 
 
 async def test_summarize_does_not_fetch_non_https(ctx, conn, fetched):

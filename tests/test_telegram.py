@@ -222,6 +222,18 @@ async def test_bot_answers_only_configured_chat(conn, cfg, stored_id):
     assert "OpenAI이" in tg.sent[0] and tg.answered == ["c1", "c2"]
 
 
+async def test_bot_continues_when_answer_callback_fails(conn, cfg, stored_id):
+    class Stale(FakeTG):
+        async def answer_callback(self, cid):
+            self.answered.append(cid)
+            raise TelegramError("answerCallbackQuery: query is too old")
+
+    tg = Stale()
+    await handle_update(tg, conn, cfg, _cb(f"ask:{stored_id}"))
+    assert tg.answered == ["c1"]
+    assert len(tg.sent) == 1 and tg.sent[0].startswith("<pre>")
+
+
 async def test_bot_unknown_post_and_garbage(conn, cfg):
     tg = FakeTG()
     await handle_update(tg, conn, cfg, _cb("ask:12345"))

@@ -148,6 +148,12 @@ def set_summary(conn, post_id: int, title_ko: str, summary: list[str]) -> None:
     conn.commit()
 
 
+def skip_summary(conn, post_id: int) -> None:
+    conn.execute("UPDATE posts SET summary_status='skipped' WHERE id=? AND summary_status='pending'",
+                 (post_id,))
+    conn.commit()
+
+
 def bump_summary_attempt(conn, post_id: int, max_attempts: int) -> None:
     conn.execute(
         "UPDATE posts SET summary_attempts=summary_attempts+1,"
