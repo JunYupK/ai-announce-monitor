@@ -97,3 +97,13 @@ def test_source_interval_is_jittered(monkeypatch):
     monkeypatch.setattr(main.random, "uniform", lambda a, b: seen.append((a, b)) or b)
     assert main.source_interval(src, 30) == 930
     assert seen == [(-30, 30)]
+
+
+def test_unwritable_data_dir_gives_clear_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(main.os, "access", lambda path, mode: False)
+    app = main.create_app(_settings(tmp_path), start_background=False)
+    with pytest.raises(RuntimeError) as ei:
+        with TestClient(app):
+            pass
+    msg = str(ei.value)
+    assert str(tmp_path / "data") in msg and "chown 1000:1000" in msg

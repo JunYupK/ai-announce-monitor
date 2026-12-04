@@ -22,6 +22,7 @@ OpenAI, Anthropic, Google DeepMind(Gemini 포함), xAI(Grok)의 공식 발표를
    ```bash
    git clone <비공개 저장소 URL> ai-announce-monitor && cd ai-announce-monitor
    cp .env.example .env && nano .env     # 값 채우기(아래 표)
+   mkdir -p data && sudo chown 1000:1000 data   # 컨테이너 사용자(uid 1000)가 DB를 쓸 수 있게
    docker compose up -d --build
    ```
 3. Caddyfile에 `deploy/Caddyfile.snippet` 블록을 **추가**합니다. 기존 flight-friend 블록은 수정하지 않습니다.

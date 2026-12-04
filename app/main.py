@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import random
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -21,6 +22,25 @@ from app.web import STATIC_DIR, NoIndexMiddleware, router
 log = logging.getLogger(__name__)
 
 PENDING_INTERVAL_SEC = 300
+
+
+def _setup_logging() -> None:
+    root = logging.getLogger()
+    if not root.handlers:
+        logging.basicConfig(level=logging.INFO,
+                            format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # httpx는 INFO에 전체 URL을 찍는데 텔레그램 URL에는 봇 토큰이 들어 있다
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+
+def _check_data_dir(db_path: str) -> None:
+    d = os.path.dirname(os.path.abspath(db_path))
+    os.makedirs(d, exist_ok=True)
+    if not os.access(d, os.W_OK | os.X_OK):
+        raise RuntimeError(
+            f"데이터 디렉터리에 쓸 수 없음: {d}. 컨테이너 사용자(uid 1000)가 쓸 수 있어야 해. "
+            f"호스트에서 `sudo chown 1000:1000 {d}` 를 실행해줘")
 
 
 def _utcnow() -> datetime:
@@ -60,10 +80,12 @@ def _start_background(ctx: Context) -> list[asyncio.Task]:
 
 
 def create_app(settings: Settings | None = None, start_background: bool = True) -> FastAPI:
+    _setup_logging()
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         s = settings or Settings()
         cfg = load_config(s.config_path)
+        _check_data_dir(s.db_path)
         conn = connect(s.db_path)
         init_schema(conn)
         http = make_client(cfg.http_timeout_sec)

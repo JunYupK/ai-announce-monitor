@@ -42,6 +42,8 @@ class NoIndexMiddleware:
 
 
 def client_ip(request: Request) -> str:
+    # X-Forwarded-For를 신뢰하는 이유: 앱이 127.0.0.1 / 사설 Docker 네트워크에만 바인딩되고
+    # 앞단 Caddy가 이 헤더를 덮어쓰기 때문. 포트를 외부에 직접 노출하면 안 된다.
     xff = request.headers.get("x-forwarded-for")
     if xff:
         first = xff.split(",")[0].strip()
