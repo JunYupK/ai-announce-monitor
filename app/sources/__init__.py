@@ -15,5 +15,5 @@ async def collect(
     if source.kind == "rss":
         return parse_rss(await fetch_text(client, source.url), source, now)
     if source.kind == "anthropic":
-        return parse_anthropic_news(await fetch_text(client, source.url), source)
+        return parse_anthropic_news(await fetch_text(client, source.url), source, now)
     raise NotImplementedError(f"source kind not implemented: {source.kind}")

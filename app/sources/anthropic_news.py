@@ -1,3 +1,4 @@
+# 날짜 없거나 파싱 불가 시 감지 시각(now) + precision="time".
 # 날짜 출처: 화면의 <time>(예: "Nov 20, 2026")만 사용 -> precision="date", 00:00 UTC.
 # 조사 결과: sitemap.xml의 lastmod는 수정 시각이고, 내장 JSON(publishedOn)도 날짜뿐이라
 # 정확한 게시 시각이 없다. 폴링당 HTTP 요청 1회 유지를 위해 sitemap은 조회하지 않는다.
@@ -36,7 +37,10 @@ def _parse_date(text: str) -> datetime | None:
 
 
 def _card_date(link) -> datetime | None:
-    """Date of the nearest ancestor holding exactly one <time> (a single card)."""
+    """Date from a <time> inside the link, else the nearest ancestor with exactly one."""
+    own = link.css_first("time")
+    if own is not None:
+        return _parse_date(own.text())
     node = link
     for _ in range(_MAX_LEVELS):
         node = node.parent
@@ -48,7 +52,7 @@ def _card_date(link) -> datetime | None:
     return None
 
 
-def parse_anthropic_news(html: str, source: SourceConfig) -> list[RawItem]:
+def parse_anthropic_news(html: str, source: SourceConfig, now: datetime) -> list[RawItem]:
     tree = LexborHTMLParser(html)
     links = [a for a in tree.css("a[href^='/news/']")
              if _ARTICLE_HREF.match(a.attributes.get("href") or "")]
@@ -66,8 +70,11 @@ def parse_anthropic_news(html: str, source: SourceConfig) -> list[RawItem]:
             continue
         title = _clean(heading.text())
         published = _card_date(a)
-        if not title or published is None:
+        if not title:
             continue
+        precision = "date"
+        if published is None:  # 날짜 없음/파싱 불가: 감지 시각 사용
+            published, precision = now, "time"
         seen.add(href)
         items.append(RawItem(
             source=source.name,
@@ -75,7 +82,7 @@ def parse_anthropic_news(html: str, source: SourceConfig) -> list[RawItem]:
             title=title,
             url=urljoin(BASE_URL, href),
             published_at=published,
-            precision="date",
+            precision=precision,
             excerpt=excerpts.get(href, ""),
         ))
     return items
