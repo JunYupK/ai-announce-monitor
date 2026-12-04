@@ -298,7 +298,7 @@
         target.scrollIntoView({ block: "start" });
         return Promise.resolve();
       }
-      if (exhausted || pagesLoaded >= MAX_HASH_PAGES) return Promise.resolve();
+      if (failed || exhausted || pagesLoaded >= MAX_HASH_PAGES) return Promise.resolve();
       return loadMore().then(step);
     }
     return step();

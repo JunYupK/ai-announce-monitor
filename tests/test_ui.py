@@ -295,3 +295,10 @@ def test_load_more_failure_stops_until_retry(server, page):
     calls["fail"] = False
     page.locator("#feed-end .retry").click()
     page.wait_for_function("document.querySelectorAll('article.post').length > 50")
+
+
+def test_hash_deeplink_with_failing_api_does_not_freeze(server, page):
+    page.route("**/api/posts*", lambda r: r.fulfill(status=500, body="boom"))
+    page.goto(server["url"] + "/#p-999999")
+    expect(page.locator("#feed-end")).to_contain_text("불러오기 실패")
+    assert page.evaluate("1+1") == 2
