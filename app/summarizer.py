@@ -94,11 +94,15 @@ class Summarizer:
         if get_meta(conn, PAUSE_KEY) == "credit":  # 재시작(키 교체·충전)으로 해제
             set_meta(conn, PAUSE_KEY, None)
 
-    def paused_reason(self) -> str | None:
+    def paused_reason(self, now: datetime | None = None) -> str | None:
+        """now를 주면 지난달의 예산 중단은 이미 풀린 것으로 본다(summarize가 새 달에 해제)."""
         v = get_meta(self.conn, PAUSE_KEY)
         if v is None:
             return None
-        return v.split(":", 1)[0]
+        reason, _, month = v.partition(":")
+        if now is not None and reason == "budget" and month != now.astimezone(KST).strftime("%Y-%m"):
+            return None
+        return reason
 
     def _pause(self, reason: Literal["budget", "credit"], month: str) -> SummaryPaused:
         set_meta(self.conn, PAUSE_KEY, f"budget:{month}" if reason == "budget" else "credit")

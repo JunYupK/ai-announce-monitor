@@ -122,3 +122,23 @@ def test_stats_empty(conn):
     assert s["today"] == 0 and s["week"] == 0 and s["top_company"] is None
     assert s["last_checked"] is None
     assert s["per_company_week"] == {"OpenAI": 0, "Google": 0, "xAI": 0, "Anthropic": 0}
+
+
+def test_connect_shared_across_threads_with_busy_timeout(conn, raw_item):
+    import threading
+
+    assert conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+    pid = _ins(conn, raw_item, "k")
+    out = []
+    t = threading.Thread(target=lambda: out.append(get_post(conn, pid).title))
+    t.start()
+    t.join()
+    assert out == [raw_item.title]
+
+
+def test_bump_summary_attempt_only_touches_pending(conn, raw_item):
+    for status in ("done", "skipped", "failed"):
+        pid = _ins(conn, raw_item, f"k-{status}", ss=status)
+        bump_summary_attempt(conn, pid, 1)
+        p = get_post(conn, pid)
+        assert p.summary_status == status and p.summary_attempts == 0

@@ -66,9 +66,11 @@ def connect(path: str) -> sqlite3.Connection:
     d = os.path.dirname(path)
     if d:
         os.makedirs(d, exist_ok=True)
-    conn = sqlite3.connect(path)
+    # asyncio 태스크와 FastAPI 스레드풀 라우트가 연결 하나를 같이 쓴다
+    conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
     return conn
 
 
@@ -150,7 +152,7 @@ def bump_summary_attempt(conn, post_id: int, max_attempts: int) -> None:
     conn.execute(
         "UPDATE posts SET summary_attempts=summary_attempts+1,"
         " summary_status=CASE WHEN summary_attempts+1>=? THEN 'failed' ELSE summary_status END"
-        " WHERE id=?",
+        " WHERE id=? AND summary_status='pending'",
         (max_attempts, post_id),
     )
     conn.commit()

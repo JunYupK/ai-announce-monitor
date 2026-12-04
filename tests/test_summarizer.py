@@ -180,3 +180,14 @@ def test_extract_article_text_truncates():
 def test_extract_article_text_failure_returns_empty():
     assert extract_article_text("", 100) == ""
     assert extract_article_text(None, 100) == ""  # type: ignore[arg-type]
+
+
+def test_paused_reason_with_now_ignores_budget_pause_from_previous_month(conn, cfg):
+    s = Summarizer(None, cfg, conn)
+    set_meta(conn, "summary_paused", "budget:2026-11")
+    assert s.paused_reason() == "budget"            # now 없이 부르면 기존 동작
+    assert s.paused_reason(NOW) is None             # NOW = 2026-12 (KST)
+    set_meta(conn, "summary_paused", "budget:2026-12")
+    assert s.paused_reason(NOW) == "budget"
+    set_meta(conn, "summary_paused", "credit")
+    assert s.paused_reason(NOW) == "credit"
