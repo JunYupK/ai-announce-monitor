@@ -5,3 +5,6 @@ __pycache__/
 .superpowers/
 .pytest_cache/
 *.egg-info/
+build/
+dist/
+*.egg-info/
