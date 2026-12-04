@@ -1,0 +1,35 @@
+services:
+  ai-monitor:
+    build: .
+    image: ai-monitor
+    container_name: ai-monitor
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+    # 호스트에 설치된 Caddy용(기본): 로컬호스트에만 바인딩
+    ports:
+      - "127.0.0.1:8090:8090"
+    cpus: 0.5
+    mem_limit: 768m
+    shm_size: "256m"   # Chromium이 /dev/shm을 쓴다
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8090/healthz',timeout=5).status==200 else 1)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # --- Caddy가 Docker 컨테이너일 때: 위 `ports:` 블록을 지우고 아래를 사용 ---
+    # networks:
+    #   - caddy_net
+
+# networks:
+#   caddy_net:
+#     external: true
+#     name: <Caddy 컨테이너가 붙어 있는 네트워크 이름>   # docker network ls 로 확인
