@@ -7,6 +7,7 @@ from typing import Awaitable, Callable
 
 import anthropic
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from app.config import Settings, SourceConfig, load_config
 from app.db import connect, init_schema
@@ -15,6 +16,7 @@ from app.pipeline import Context, process_pending, run_source
 from app.sources.http import make_client
 from app.summarizer import Summarizer
 from app.telegram import TelegramClient, run_bot
+from app.web import STATIC_DIR, NoIndexMiddleware, router
 
 log = logging.getLogger(__name__)
 
@@ -87,4 +89,8 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
                 await client.close()
             conn.close()
 
-    return FastAPI(lifespan=lifespan)
+    app = FastAPI(lifespan=lifespan)
+    app.include_router(router)
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    app.add_middleware(NoIndexMiddleware)
+    return app
