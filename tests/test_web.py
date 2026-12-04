@@ -202,5 +202,11 @@ async def test_stream_response_headers(app, monkeypatch):
         assert resp.headers["cache-control"] == "no-cache"
         assert resp.headers["x-accel-buffering"] == "no"
         assert app.state.broker._subs
-        await resp.body_iterator.aclose()  # 제너레이터 미시작 → 직접 정리
-        app.state.broker._subs.clear()
+        await resp.background()  # 본문을 한 번도 읽지 않아도 정리된다
+        assert not app.state.broker._subs
+        await resp.background()  # 멱등
+
+
+def test_docs_and_openapi_not_exposed(client):
+    for path in ["/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"]:
+        assert client.get(path).status_code == 404, path

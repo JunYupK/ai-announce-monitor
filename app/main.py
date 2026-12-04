@@ -89,7 +89,7 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
                 await client.close()
             conn.close()
 
-    app = FastAPI(lifespan=lifespan)
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(router)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.add_middleware(NoIndexMiddleware)

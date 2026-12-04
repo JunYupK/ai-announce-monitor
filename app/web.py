@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 from fastapi import APIRouter, Request
+from starlette.background import BackgroundTask
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 
 from app.db import COMPANIES, all_source_status, list_posts, stats
@@ -126,4 +127,6 @@ async def api_stream(request: Request):
         return JSONResponse({"error": "too many connections"}, status_code=429)
     return StreamingResponse(
         sse_events(request, broker, ip, q), media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        # 제너레이터가 시작되지 못해도 슬롯이 새지 않게 한다(unsubscribe는 멱등).
+        background=BackgroundTask(broker.unsubscribe, ip, q))
