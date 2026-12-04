@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from app.sources import collect, xai_news
-from app.sources.xai_news import collect_xai, parse_xai_news, render_with_browser
+from app.sources.xai_news import SourceBlockedError, collect_xai, parse_xai_news, render_with_browser
 from tests.conftest import NOW, read_fixture
 
 
@@ -134,3 +134,25 @@ async def test_render_with_browser_closes_on_error(monkeypatch):
     with pytest.raises(RuntimeError):
         await render_with_browser("https://x.ai/news", 7)
     assert b.closed
+
+
+async def test_collect_xai_raises_when_browser_also_blocked(src_xai, monkeypatch):
+    calls = []
+    _patch(monkeypatch, read_fixture("xai_news_static.html"), calls)
+
+    async def blocked(url, timeout_sec):
+        return read_fixture("xai_news_static.html")
+
+    monkeypatch.setattr(xai_news, "render_with_browser", blocked)
+    with pytest.raises(SourceBlockedError, match="xai"):
+        await collect_xai(src_xai, None, NOW)
+
+
+async def test_collect_xai_empty_but_valid_page_returns_empty(src_xai, monkeypatch):
+    _patch(monkeypatch, "<html></html>", [])
+
+    async def empty(url, timeout_sec):
+        return "<html><body><h1>News</h1></body></html>"
+
+    monkeypatch.setattr(xai_news, "render_with_browser", empty)
+    assert await collect_xai(src_xai, None, NOW) == []

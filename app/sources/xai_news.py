@@ -129,6 +129,18 @@ async def render_with_browser(url: str, timeout_sec: int) -> str:
     return await asyncio.wait_for(_run(), timeout=timeout_sec + 5)
 
 
+class SourceBlockedError(RuntimeError):
+    """브라우저로도 차단/챌린지 페이지(Cloudflare 등)만 받은 경우."""
+
+
+_BLOCK_MARKERS = ("attention required", "just a moment", "cf-challenge", "cf-browser-verification")
+
+
+def _looks_blocked(html: str) -> bool:
+    low = html.lower()
+    return any(m in low for m in _BLOCK_MARKERS)
+
+
 def _usable(items: list[RawItem]) -> bool:
     return any(i.url for i in items)
 
@@ -144,4 +156,7 @@ async def collect_xai(
     if _usable(items):
         return items
     html = await render_with_browser(source.url, BROWSER_TIMEOUT_SEC)
-    return parse_xai_news(html, source, now)
+    items = parse_xai_news(html, source, now)
+    if not items and _looks_blocked(html):
+        raise SourceBlockedError(f"{source.name}: blocked by challenge page")
+    return items
