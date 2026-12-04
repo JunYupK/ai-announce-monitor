@@ -213,7 +213,24 @@
     $("company-counts").textContent = COMPANIES.map(function (c) { return c + " " + (per[c] || 0); }).join(" · ");
   }
 
+  var failed = null;  // null | "first" | "more": 실패하면 재시도 버튼을 누를 때까지 멈춘다
+
+  function showError(kind) {
+    failed = kind;
+    feedEnd.hidden = false;
+    feedEnd.textContent = "불러오기 실패 · ";
+    var b = el("button", "btn retry", "다시 시도");
+    b.type = "button";
+    b.addEventListener("click", function () {
+      failed = null;
+      feedEnd.hidden = true;
+      if (kind === "first") loadFirst(); else loadMore();
+    });
+    feedEnd.appendChild(b);
+  }
+
   function setEnd() {
+    if (failed) return;
     if (!exhausted) { feedEnd.hidden = true; return; }
     feedEnd.hidden = false;
     feedEnd.textContent = feed.querySelector("article.post") ? "여기까지야." : "표시할 발표가 없어.";
@@ -232,7 +249,7 @@
   function loadFirst() {
     var seq = ++loadSeq;
     feed.textContent = "";
-    exhausted = false; pagesLoaded = 0;
+    exhausted = false; pagesLoaded = 0; failed = null;
     feedEnd.hidden = true;
     loading = fetchPage({}, seq).then(function (data) {
       if (!data) return;
@@ -241,14 +258,14 @@
       pagesLoaded = 1;
       exhausted = data.posts.length < PAGE;
       setEnd();
-    }).catch(function () { /* 다음 스크롤/새로고침에서 재시도 */ })
+    }).catch(function () { if (seq === loadSeq) showError("first"); })
       .then(function () { if (seq === loadSeq) loading = null; });
     return loading;
   }
 
   function loadMore() {
     if (loading) return loading;
-    if (exhausted) return Promise.resolve();
+    if (exhausted || failed) return Promise.resolve();
     var id = lastId();
     if (!id) return Promise.resolve();
     var seq = loadSeq;
@@ -258,8 +275,9 @@
       pagesLoaded++;
       exhausted = data.posts.length < PAGE;
       setEnd();
-    }).catch(function () { /* ignore */ })
-      .then(function () { if (seq === loadSeq) loading = null; rearm(); });
+      rearm();
+    }).catch(function () { if (seq === loadSeq) showError("more"); })
+      .then(function () { if (seq === loadSeq) loading = null; });
     return loading;
   }
 

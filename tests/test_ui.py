@@ -257,13 +257,41 @@ def test_no_horizontal_scroll_on_phone(server, browser):
     p.close()
 
 
-def test_screenshots(server, browser):
-    out = Path("/tmp/claude-0/s/547494019234/scratchpad")
-    if not out.exists():
-        pytest.skip("no scratchpad")
-    for w, h, name in ((360, 780, "dashboard-360x780.png"), (1280, 900, "dashboard-1280x900.png")):
-        p = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=1)
-        p.goto(server["url"])
-        p.wait_for_selector("article.post")
-        p.screenshot(path=str(out / name))
-        p.close()
+def test_feed_load_failure_shows_retry_without_hammering(server, page):
+    calls = {"n": 0, "fail": True}
+
+    def handler(route):
+        if "limit=1" in route.request.url or not calls["fail"]:
+            return route.continue_()
+        calls["n"] += 1
+        return route.fulfill(status=500, body="boom")
+
+    page.route("**/api/posts*", handler)
+    page.goto(server["url"])
+    expect(page.locator("#feed-end")).to_contain_text("불러오기 실패")
+    page.wait_for_timeout(2000)
+    assert calls["n"] <= 2
+    calls["fail"] = False
+    page.locator("#feed-end .retry").click()
+    page.wait_for_selector("article.post")
+    assert page.locator("#feed-end").is_hidden()
+
+
+def test_load_more_failure_stops_until_retry(server, page):
+    _open(page, server)
+    calls = {"n": 0, "fail": True}
+
+    def handler(route):
+        if "before=" not in route.request.url or not calls["fail"]:
+            return route.continue_()
+        calls["n"] += 1
+        return route.fulfill(status=500, body="boom")
+
+    page.route("**/api/posts*", handler)
+    page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+    expect(page.locator("#feed-end")).to_contain_text("불러오기 실패")
+    page.wait_for_timeout(2000)
+    assert calls["n"] <= 2
+    calls["fail"] = False
+    page.locator("#feed-end .retry").click()
+    page.wait_for_function("document.querySelectorAll('article.post').length > 50")
