@@ -46,5 +46,10 @@ def src_deepmind():
     return SourceConfig("deepmind", "Google", "rss", "https://deepmind.google/blog/rss.xml", 300)
 
 
+@pytest.fixture
+def src_anthropic():
+    return SourceConfig("anthropic", "Anthropic", "anthropic", "https://www.anthropic.com/news", 300)
+
+
 def read_fixture(name: str) -> str:
     return (Path(__file__).parent / "fixtures" / name).read_text(encoding="utf-8")
