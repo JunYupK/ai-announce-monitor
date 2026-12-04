@@ -58,3 +58,58 @@ def src_xai():
 
 def read_fixture(name: str) -> str:
     return (Path(__file__).parent / "fixtures" / name).read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def cfg():
+    from app.config import load_config
+
+    return load_config(str(Path(__file__).parent.parent / "config.yaml"))
+
+
+@pytest.fixture
+def post_factory():
+    from app.models import Post
+
+    def make(**overrides):
+        base = dict(
+            id=1,
+            source="anthropic",
+            company="Anthropic",
+            url="https://www.anthropic.com/news/x",
+            url_key="anthropic.com/news/x",
+            title="Some title",
+            title_ko="어떤 제목",
+            summary=["첫째 줄", "둘째 줄", "셋째 줄"],
+            published_at=datetime(2026, 12, 2, 8, 0, tzinfo=timezone.utc),  # KST 12/2 17:00
+            precision="date",
+            detected_at=NOW,
+            summary_status="done",
+            summary_attempts=1,
+            notify_state="pending",
+            notified_at=None,
+            telegram_message_id=None,
+            excerpt="",
+        )
+        base.update(overrides)
+        return Post(**base)
+
+    return make
+
+
+@pytest.fixture
+def post_pqc(post_factory):
+    return post_factory(
+        id=7,
+        title="Joint statement on transition to post-quantum cryptography",
+        title_ko="양자내성암호(PQC) 전환 공동성명",
+        summary=["빅테크 8곳 공동 서명", "NIST PQC 알고리즘 채택 지지", "구체적 시한은 없음"],
+        url="https://www.anthropic.com/news/joint-statement-post-quantum-cryptography",
+        published_at=datetime(2026, 12, 2, 0, 0, tzinfo=timezone.utc),
+        precision="date",
+    )
+
+
+@pytest.fixture
+def post_no_summary(post_factory):
+    return post_factory(id=8, title_ko=None, summary=None, summary_status="pending")
