@@ -1,0 +1,10 @@
+# 호스트 Caddy: 앱 주소 = 127.0.0.1:8090
+# Caddy가 Docker 컨테이너일 때 대안: reverse_proxy ai-monitor:8090 (같은 external network 필요)
+ai.flight-friend.com {
+    encode gzip
+    # 나중에 로그인이 필요하면 아래 줄의 주석을 풀고 해시를 `caddy hash-password`로 만든다
+    # basic_auth { <사용자명> <bcrypt 해시> }
+    reverse_proxy 127.0.0.1:8090 {
+        flush_interval -1   # SSE가 버퍼링되지 않게
+    }
+}

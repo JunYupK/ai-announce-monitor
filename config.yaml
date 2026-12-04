@@ -1,0 +1,50 @@
+model: claude-haiku-5-5
+price_in_per_mtok: 0.10
+price_out_per_mtok: 0.50
+monthly_budget_usd: 2.0
+article_max_chars: 20000
+freshness_days: 3
+burst_threshold: 8
+backfill_days: 10
+summary_max_attempts: 5
+notify_retry_hours: 24
+jitter_sec: 30
+http_timeout_sec: 20
+
+sources:
+  - name: openai
+    company: OpenAI
+    kind: rss
+    url: https://openai.com/news/rss.xml
+    interval_sec: 300
+  - name: gemini
+    company: Google
+    kind: rss
+    url: https://blog.google/products/gemini/rss/
+    interval_sec: 300
+  - name: deepmind
+    company: Google
+    kind: rss
+    url: https://deepmind.google/blog/rss.xml
+    interval_sec: 300
+  - name: anthropic
+    company: Anthropic
+    kind: anthropic
+    url: https://www.anthropic.com/news
+    interval_sec: 300
+  - name: xai
+    company: xAI
+    kind: xai
+    url: https://x.ai/news
+    interval_sec: 900
+
+ask_prompt: |
+  {company}이 {date}에 공식 발표를 냈어.
+
+  제목: {title_ko}
+  (원제: {title})
+  요약:
+  {summary_lines}
+  원문: {url}
+
+  이게 시장에 영향이 있을까? 관련 종목이나 섹터가 있으면 알려줘.
