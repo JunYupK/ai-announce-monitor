@@ -51,5 +51,10 @@ def src_anthropic():
     return SourceConfig("anthropic", "Anthropic", "anthropic", "https://www.anthropic.com/news", 300)
 
 
+@pytest.fixture
+def src_xai():
+    return SourceConfig("xai", "xAI", "xai", "https://x.ai/news", 900)
+
+
 def read_fixture(name: str) -> str:
     return (Path(__file__).parent / "fixtures" / name).read_text(encoding="utf-8")

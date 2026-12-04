@@ -70,7 +70,7 @@ async def test_collect_dispatches_rss_and_rejects_unimplemented(src_openai):
     )
     async with make_client(20) as client:
         assert len(await collect(src_openai, client, NOW)) == 2
-        src_openai.kind = "xai"
+        src_openai.kind = "bogus"
         with pytest.raises(NotImplementedError):
             await collect(src_openai, client, NOW)
 
