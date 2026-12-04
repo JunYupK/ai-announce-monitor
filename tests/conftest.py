@@ -1,7 +1,9 @@
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
+from app.config import SourceConfig
 from app.db import connect, init_schema
 from app.models import RawItem
 
@@ -27,3 +29,22 @@ def raw_item():
         precision="time",
         excerpt="ex",
     )
+
+
+@pytest.fixture
+def src_openai():
+    return SourceConfig("openai", "OpenAI", "rss", "https://openai.com/news/rss.xml", 300)
+
+
+@pytest.fixture
+def src_gemini():
+    return SourceConfig("gemini", "Google", "rss", "https://blog.google/products/gemini/rss/", 300)
+
+
+@pytest.fixture
+def src_deepmind():
+    return SourceConfig("deepmind", "Google", "rss", "https://deepmind.google/blog/rss.xml", 300)
+
+
+def read_fixture(name: str) -> str:
+    return (Path(__file__).parent / "fixtures" / name).read_text(encoding="utf-8")
