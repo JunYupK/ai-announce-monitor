@@ -6,7 +6,7 @@ import respx
 
 from app.sources import collect
 from app.sources.http import USER_AGENT, fetch_text, make_client
-from app.sources.rss import parse_rss
+from app.sources.rss import FeedParseError, parse_rss
 from tests.conftest import NOW, read_fixture
 
 
@@ -73,3 +73,16 @@ async def test_collect_dispatches_rss_and_rejects_unimplemented(src_openai):
         src_openai.kind = "xai"
         with pytest.raises(NotImplementedError):
             await collect(src_openai, client, NOW)
+
+
+def test_parse_rss_raises_on_non_feed_body(src_openai):
+    html = "<html><head><title>Just a moment...</title></head><body>challenge</body></html>"
+    with pytest.raises(FeedParseError):
+        parse_rss(html, src_openai, NOW)
+    with pytest.raises(FeedParseError):
+        parse_rss('<rss version="2.0"><channel><title>x', src_openai, NOW)
+
+
+def test_parse_rss_valid_empty_feed_returns_empty(src_openai):
+    xml = '<rss version="2.0"><channel><title>x</title></channel></rss>'
+    assert parse_rss(xml, src_openai, NOW) == []

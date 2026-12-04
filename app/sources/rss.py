@@ -13,6 +13,10 @@ _TAG_RE = re.compile(r"<[^>]*>")
 _WS_RE = re.compile(r"\s+")
 
 
+class FeedParseError(ValueError):
+    """Response was not a parseable feed (HTML challenge page, malformed XML)."""
+
+
 def _excerpt(summary: str) -> str:
     text = html.unescape(_TAG_RE.sub(" ", summary))
     return _WS_RE.sub(" ", text).strip()[:EXCERPT_MAX]
@@ -20,6 +24,9 @@ def _excerpt(summary: str) -> str:
 
 def parse_rss(xml: str, source: SourceConfig, now: datetime) -> list[RawItem]:
     feed = feedparser.parse(xml)
+    if not feed.entries and (feed.bozo or not feed.version):
+        reason = feed.get("bozo_exception") or "no feed root element"
+        raise FeedParseError(f"{source.name}: not a valid feed ({type(reason).__name__}: {reason})")
     items: list[RawItem] = []
     for entry in feed.entries:
         title = (entry.get("title") or "").strip()
