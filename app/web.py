@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 
 from fastapi import APIRouter, Request
-from starlette.background import BackgroundTask
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 
 from app.db import COMPANIES, all_source_status, list_posts, stats
@@ -117,6 +116,21 @@ async def sse_events(request: Request, broker: EventBroker, ip: str, q: asyncio.
         broker.unsubscribe(ip, q)
 
 
+class SSEResponse(StreamingResponse):
+    """제너레이터가 시작되지 못하거나 전송이 실패해도 구독 슬롯을 반드시 반납한다."""
+
+    def __init__(self, broker: EventBroker, ip: str, q: asyncio.Queue, content):
+        super().__init__(content, media_type="text/event-stream",
+                         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+        self._cleanup = lambda: broker.unsubscribe(ip, q)
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._cleanup()  # unsubscribe는 멱등
+
+
 @router.get("/api/stream")
 async def api_stream(request: Request):
     broker: EventBroker = request.app.state.broker
@@ -125,8 +139,4 @@ async def api_stream(request: Request):
         q = broker.subscribe(ip)
     except TooManyConnections:
         return JSONResponse({"error": "too many connections"}, status_code=429)
-    return StreamingResponse(
-        sse_events(request, broker, ip, q), media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-        # 제너레이터가 시작되지 못해도 슬롯이 새지 않게 한다(unsubscribe는 멱등).
-        background=BackgroundTask(broker.unsubscribe, ip, q))
+    return SSEResponse(broker, ip, q, sse_events(request, broker, ip, q))

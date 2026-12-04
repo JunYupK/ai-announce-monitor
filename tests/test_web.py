@@ -202,9 +202,29 @@ async def test_stream_response_headers(app, monkeypatch):
         assert resp.headers["cache-control"] == "no-cache"
         assert resp.headers["x-accel-buffering"] == "no"
         assert app.state.broker._subs
-        await resp.background()  # 본문을 한 번도 읽지 않아도 정리된다
+        resp._cleanup()  # 본문을 한 번도 읽지 않아도 정리된다
         assert not app.state.broker._subs
-        await resp.background()  # 멱등
+        resp._cleanup()  # 멱등
+
+
+@pytest.mark.parametrize("spec_version", ["2.3", "2.4"])
+async def test_stream_releases_slot_when_send_fails(app, spec_version):
+    async with app.router.lifespan_context(app):
+        scope = {"type": "http", "method": "GET", "path": "/api/stream", "headers": [],
+                 "client": ("9.9.9.9", 1), "app": app, "query_string": b"",
+                 "asgi": {"version": "3.0", "spec_version": spec_version}}
+        resp = await web.api_stream(web.Request(scope))
+        assert app.state.broker._subs
+
+        async def receive():
+            await asyncio.sleep(3600)
+
+        async def send(message):
+            raise OSError("client gone")
+
+        with pytest.raises(Exception):
+            await resp(scope, receive, send)
+        assert not app.state.broker._subs
 
 
 def test_docs_and_openapi_not_exposed(client):
